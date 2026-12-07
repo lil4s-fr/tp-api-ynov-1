@@ -1,61 +1,83 @@
 package fr.ynov.catalogue.service;
 
+import fr.ynov.catalogue.dto.ProduitRequest;
+import fr.ynov.catalogue.dto.ProduitResponse;
+import fr.ynov.catalogue.dto.StatistiquesProduit;
 import fr.ynov.catalogue.model.Produit;
+import fr.ynov.catalogue.model.StatutProduit;
 import fr.ynov.catalogue.repository.ProduitRepository;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ProduitService {
 
-    @Autowired
-    ProduitRepository repo;
+    private final ProduitRepository repo;
 
-    public List<Produit> tous() {
-        return repo.findAll();
+    public ProduitService(ProduitRepository repo) {
+        this.repo = repo;
     }
 
-    public Produit trouver(Long id) {
-        return repo.findById(id).get();
+    @Transactional(readOnly = true)
+    public Page<ProduitResponse> rechercher(String categorie, String motCle, Pageable pageable) {
+        return repo.rechercher(categorie, motCle, pageable).map(ProduitResponse::from);
     }
 
-    public Map<String, Object> creer(Produit p) {
-        p.setDateCreation(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH'h'mm")));
-        repo.save(p);
-        Map<String, Object> resultat = new HashMap<>();
-        resultat.put("status", "ok");
-        resultat.put("message", "Produit cree");
-        resultat.put("data", p);
-        return resultat;
+    @Transactional(readOnly = true)
+    public ProduitResponse trouver(Long id) {
+        return ProduitResponse.from(trouverEntite(id));
     }
 
-    public ResponseEntity<Object> modifier(Produit p) {
-        Produit sauve = repo.save(p);
-        return ResponseEntity.ok(sauve);
+    @Transactional
+    public ProduitResponse creer(ProduitRequest request) {
+        Produit produit = new Produit(
+                request.nomProduit(),
+                request.reference(),
+                request.prixUnitaire(),
+                request.prixAchat(),
+                request.stock(),
+                request.categorie(),
+                request.statut()
+        );
+        return ProduitResponse.from(repo.save(produit));
     }
 
-    public List<Produit> chercher(String categorie, String motCle) {
-        List<Produit> resultat = new ArrayList<>();
-        for (Produit p : repo.findAll()) {
-            boolean ok = true;
-            if (categorie != null && !categorie.equals(p.getCategorie())) {
-                ok = false;
-            }
-            if (motCle != null && !p.getNomProduit().toLowerCase().contains(motCle.toLowerCase())) {
-                ok = false;
-            }
-            if (ok) {
-                resultat.add(p);
-            }
+    @Transactional
+    public ProduitResponse modifier(Long id, ProduitRequest request) {
+        Produit produit = trouverEntite(id);
+        produit.setNomProduit(request.nomProduit());
+        produit.setReference(request.reference());
+        produit.setPrixUnitaire(request.prixUnitaire());
+        produit.setPrixAchat(request.prixAchat());
+        produit.setStock(request.stock());
+        produit.setCategorie(request.categorie());
+        produit.setStatut(request.statut());
+        return ProduitResponse.from(repo.save(produit));
+    }
+
+    @Transactional
+    public void supprimer(Long id) {
+        repo.delete(trouverEntite(id));
+    }
+
+    @Transactional
+    public ProduitResponse decrementerStock(Long id, int quantite) {
+        Produit produit = trouverEntite(id);
+        if (produit.getStock() < quantite) {
+            throw new StockInsuffisantException();
         }
-        return resultat;
+        produit.decrementerStock(quantite);
+        return ProduitResponse.from(repo.save(produit));
+    }
+
+    @Transactional(readOnly = true)
+    public StatistiquesProduit statistiques() {
+        return new StatistiquesProduit(repo.count(), repo.valeurStockAuPrixAchat());
+    }
+
+    private Produit trouverEntite(Long id) {
+        return repo.findById(id).orElseThrow(() -> new ProduitNotFoundException(id));
     }
 }

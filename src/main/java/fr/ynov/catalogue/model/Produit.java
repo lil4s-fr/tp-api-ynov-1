@@ -1,9 +1,16 @@
 package fr.ynov.catalogue.model;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Version;
+
+import java.math.BigDecimal;
+import java.time.Instant;
 
 @Entity
 public class Produit {
@@ -14,34 +21,41 @@ public class Produit {
 
     private String nomProduit;
     private String reference;
-    private double prix_unitaire;
-    private double prixAchat;
+    private BigDecimal prixUnitaire;
+    private BigDecimal prixAchat;
     private int stock;
     private String categorie;
-    private String dateCreation;
-    private int statutCode; // 1 = en vente, 2 = epuise, 3 = retire du catalogue
+    private Instant dateCreation;
+
+    @Enumerated(EnumType.STRING)
+    private StatutProduit statut;
+
+    @Version
+    private Long version;
 
     public Produit() {
     }
 
-    public Produit(String nomProduit, String reference, double prix_unitaire, double prixAchat, int stock,
-                   String categorie, String dateCreation, int statutCode) {
+    public Produit(String nomProduit, String reference, BigDecimal prixUnitaire, BigDecimal prixAchat,
+                   int stock, String categorie, StatutProduit statut) {
         this.nomProduit = nomProduit;
         this.reference = reference;
-        this.prix_unitaire = prix_unitaire;
+        this.prixUnitaire = prixUnitaire;
         this.prixAchat = prixAchat;
         this.stock = stock;
         this.categorie = categorie;
-        this.dateCreation = dateCreation;
-        this.statutCode = statutCode;
+        this.statut = statut;
+    }
+
+    @PrePersist
+    void initialiserDateCreation() {
+        if (dateCreation == null) {
+            dateCreation = Instant.now();
+        }
     }
 
     public Long getId() {
         return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
     }
 
     public String getNomProduit() {
@@ -60,19 +74,19 @@ public class Produit {
         this.reference = reference;
     }
 
-    public double getPrix_unitaire() {
-        return prix_unitaire;
+    public BigDecimal getPrixUnitaire() {
+        return prixUnitaire;
     }
 
-    public void setPrix_unitaire(double prix_unitaire) {
-        this.prix_unitaire = prix_unitaire;
+    public void setPrixUnitaire(BigDecimal prixUnitaire) {
+        this.prixUnitaire = prixUnitaire;
     }
 
-    public double getPrixAchat() {
+    public BigDecimal getPrixAchat() {
         return prixAchat;
     }
 
-    public void setPrixAchat(double prixAchat) {
+    public void setPrixAchat(BigDecimal prixAchat) {
         this.prixAchat = prixAchat;
     }
 
@@ -92,19 +106,22 @@ public class Produit {
         this.categorie = categorie;
     }
 
-    public String getDateCreation() {
+    public Instant getDateCreation() {
         return dateCreation;
     }
 
-    public void setDateCreation(String dateCreation) {
-        this.dateCreation = dateCreation;
+    public StatutProduit getStatut() {
+        return statut;
     }
 
-    public int getStatutCode() {
-        return statutCode;
+    public void setStatut(StatutProduit statut) {
+        this.statut = statut;
     }
 
-    public void setStatutCode(int statutCode) {
-        this.statutCode = statutCode;
+    public void decrementerStock(int quantite) {
+        stock -= quantite;
+        if (stock == 0) {
+            statut = StatutProduit.EPUISE;
+        }
     }
 }
